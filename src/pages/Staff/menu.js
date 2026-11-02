@@ -10,6 +10,19 @@ const money = (value) =>
 
 const emptyPackage = { name: "", price: "", items: "" };
 
+// Categories show up in this order (like the printed menu); any other category goes after them
+const MENU_ORDER = [
+  "appetizer",
+  "soup",
+  "vegetable/noodles",
+  "beef",
+  "pork",
+  "chicken",
+  "seafood",
+  "dessert",
+  "drinks",
+];
+
 export default function Menu() {
   const [packages, setPackages] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -444,6 +457,28 @@ export default function Menu() {
     return counts;
   }, [menuItems]);
 
+  const sortedCategories = useMemo(() => {
+    const rank = (name) => {
+      const i = MENU_ORDER.indexOf(String(name).trim().toLowerCase());
+      return i === -1 ? MENU_ORDER.length : i;
+    };
+
+    return [...categories].sort(
+      (a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)
+    );
+  }, [categories]);
+
+  const itemsByCategory = useMemo(() => {
+    const map = {};
+
+    menuItems.forEach((item) => {
+      const key = Number(item.category_id);
+      map[key] = [...(map[key] || []), item];
+    });
+
+    return map;
+  }, [menuItems]);
+
   const visibleItems = useMemo(() => {
     if (!selectedCategory) return [];
     const term = itemSearch.trim().toLowerCase();
@@ -459,7 +494,7 @@ export default function Menu() {
     ? itemCounts[Number(selectedCategory.id)] || 0
     : 0;
 
-      return (
+  return (
     <StaffLayout
       active="menu"
       title="Menu"
@@ -487,12 +522,10 @@ export default function Menu() {
               <b>{packages.length}</b>
               <small>Packages</small>
             </div>
-
             <div className={s.menuSummaryItem}>
               <b>{categories.length}</b>
               <small>Categories</small>
             </div>
-
             <div className={s.menuSummaryItem}>
               <b>{menuItems.length}</b>
               <small>Menu items</small>
@@ -526,7 +559,7 @@ export default function Menu() {
             </button>
           </div>
 
-          {/* CATERING PACKAGES */}
+          {/* ================= CATERING PACKAGES ================= */}
           {tab === "packages" && (
             <section>
               <div className={s.menuToolbar}>
@@ -651,7 +684,6 @@ export default function Menu() {
                       <article key={pkg.id} className={s.pkgCard}>
                         <header className={s.pkgCardHead}>
                           <h3>{pkg.name}</h3>
-
                           <span className={s.pkgCount}>
                             {items.length} item{items.length === 1 ? "" : "s"}
                           </span>
@@ -662,7 +694,6 @@ export default function Menu() {
                           <span> per head</span>
                         </p>
 
-                                                
                         <details className={s.pkgDetails}>
                           <summary>View details</summary>
 
@@ -676,7 +707,6 @@ export default function Menu() {
                             <p className={s.muted}>No items listed.</p>
                           )}
                         </details>
-
 
                         <div className={s.cardActions}>
                           <button
@@ -702,7 +732,6 @@ export default function Menu() {
               ) : (
                 <div className={s.emptyCard}>
                   <p>No catering packages yet.</p>
-
                   {!showPackageForm && (
                     <button
                       type="button"
@@ -717,7 +746,7 @@ export default function Menu() {
             </section>
           )}
 
-          {/* MENU CATEGORIES */}
+          {/* ================= MENU ITEMS ================= */}
           {tab === "menu" && !selectedCategory && (
             <section>
               <div className={s.menuToolbar}>
@@ -783,80 +812,64 @@ export default function Menu() {
               )}
 
               {categories.length > 0 ? (
-                
-<div className={s.catGrid}>
-  {categories.map((category) => {
-    const categoryItems = menuItems.filter(
-      (item) => Number(item.category_id) === Number(category.id)
-    );
-    const count = categoryItems.length;
-    const previewItems = categoryItems.slice(0, 3);
+                <div className={s.menuGrid}>
+                  {sortedCategories.map((category) => {
+                    const items = itemsByCategory[Number(category.id)] || [];
 
-    return (
-      <div key={category.id} className={s.catCard}>
-        <button
-          type="button"
-          className={s.catOpen}
-          onClick={() => openCategory(category)}
-          aria-label={`View all items in ${category.name} category`}
-        >
-          <span className={s.catName}>{category.name}</span>
+                    return (
+                      <article key={category.id} className={s.menuCard}>
+                        <button
+                          type="button"
+                          className={s.menuCardHead}
+                          onClick={() => openCategory(category)}
+                          aria-label={`Manage items in ${category.name}`}
+                        >
+                          <h3>{category.name}</h3>
+                          <span className={s.menuDiamond} aria-hidden="true" />
+                        </button>
 
-          <span className={s.catDivider} aria-hidden="true">
-            <span />
-          </span>
+                        {items.length > 0 ? (
+                          <ul className={s.menuCardList}>
+                            {items.map((item) => (
+                              <li key={item.id}>{item.name}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className={s.menuCardEmpty}>No items yet</p>
+                        )}
 
-          <span className={s.catCount}>
-            {count} menu item{count === 1 ? "" : "s"}
-          </span>
+                        <div className={s.menuCardActions}>
+                          <button
+                            type="button"
+                            className={s.smallBtn}
+                            onClick={() => openCategory(category)}
+                          >
+                            Manage items
+                          </button>
 
-          {previewItems.length > 0 ? (
-            <span className={s.catPreview}>
-              {previewItems.map((item) => (
-                <span className={s.catPreviewItem} key={item.id}>
-                  {item.name}
-                </span>
-              ))}
+                          <button
+                            type="button"
+                            className={s.smallBtn}
+                            onClick={() => startEditCategory(category)}
+                          >
+                            Rename
+                          </button>
 
-              {count > 3 && (
-                <span className={s.catMoreItems}>
-                  +{count - 3} more
-                </span>
-              )}
-            </span>
-          ) : (
-            <span className={s.catHint}>No menu items yet</span>
-          )}
-
-          <span className={s.catHint}>View all items →</span>
-        </button>
-
-        <div className={s.cardActions}>
-          <button
-            type="button"
-            className={s.smallBtn}
-            onClick={() => startEditCategory(category)}
-          >
-            Edit
-          </button>
-
-          <button
-            type="button"
-            className={s.deleteBtn}
-            onClick={() => deleteCategory(category)}
-          >
-            Delete
-          </button>
-        </div>
-      </div>
-    );
-  })}
-</div>
-
+                          <button
+                            type="button"
+                            className={s.deleteBtn}
+                            onClick={() => deleteCategory(category)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
               ) : (
                 <div className={s.emptyCard}>
                   <p>No categories yet.</p>
-
                   {!showCategoryForm && (
                     <button
                       type="button"
@@ -871,7 +884,7 @@ export default function Menu() {
             </section>
           )}
 
-          {/* CATEGORY DETAIL AND MENU ITEMS */}
+          {/* ================= CATEGORY DETAIL ================= */}
           {tab === "menu" && selectedCategory && (
             <section>
               <button
@@ -884,7 +897,6 @@ export default function Menu() {
 
               <div className={s.detailHead}>
                 <h2 className={s.section}>{selectedCategory.name}</h2>
-
                 <span className={s.muted}>
                   {categoryItemTotal} item{categoryItemTotal === 1 ? "" : "s"}
                 </span>
@@ -970,23 +982,10 @@ export default function Menu() {
               )}
 
               {visibleItems.length > 0 ? (
-                <div className={s.itemGrid}>
+                <ul className={s.itemList}>
                   {visibleItems.map((item) => (
-                    <article key={item.id} className={s.menuItemCard}>
-                      <div className={s.menuItemCardBody}>
-                        <h3 className={s.menuItemName}>{item.name}</h3>
-
-                        <span
-                          className={s.itemDivider}
-                          aria-hidden="true"
-                        >
-                          <span />
-                        </span>
-
-                        <p className={s.menuItemCategory}>
-                          {selectedCategory.name}
-                        </p>
-                      </div>
+                    <li key={item.id} className={s.itemRow}>
+                      <span className={s.itemName}>{item.name}</span>
 
                       <div className={s.cardActions}>
                         <button
@@ -1005,9 +1004,9 @@ export default function Menu() {
                           Delete
                         </button>
                       </div>
-                    </article>
+                    </li>
                   ))}
-                </div>
+                </ul>
               ) : (
                 <div className={s.emptyCard}>
                   <p>

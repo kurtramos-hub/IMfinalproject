@@ -1,18 +1,18 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import StaffLayout from "../../components/StaffLayout";
-import BookingForm from "../../components/Bookingform";
+import BookingForm from "../../components/BookingForm";
 import s from "../../styles/StaffLayout.module.css";
 import useBookings from "../../lib/useBookings";
-   import { STATUSES, formatDate, formatTime, money } from "../../lib/bookingsClient";
-
-const dateOf = (b) => String(b?.date || "");
+import { STATUSES, formatDate, money } from "../../lib/bookingsClient";
+import { DOWNPAYMENT_PERCENT, formatTime } from "../../lib/bookingRules";
 
 const SORTS = {
-  soonest: { label: "Event date: soonest first", fn: (a, b) => dateOf(a).localeCompare(dateOf(b)) || a.id - b.id },
-  latest: { label: "Event date: latest first", fn: (a, b) => dateOf(b).localeCompare(dateOf(a)) || b.id - a.id },
+  soonest: { label: "Event date: soonest first", fn: (a, b) => a.date.localeCompare(b.date) || a.id - b.id },
+  latest: { label: "Event date: latest first", fn: (a, b) => b.date.localeCompare(a.date) || b.id - a.id },
   newest: { label: "Recently added", fn: (a, b) => b.id - a.id },
   amount: { label: "Amount: high to low", fn: (a, b) => b.amount - a.amount },
 };
+
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export default function Bookings() {
@@ -29,6 +29,7 @@ export default function Bookings() {
     saveBooking,
     removeBooking,
     changeStatus,
+    setDownpayment,
     createCustomer,
   } = useBookings();
 
@@ -238,6 +239,7 @@ export default function Bookings() {
                   <th>Event Type</th>
                   <th>Guest</th>
                   <th>Amount</th>
+                  <th>Downpayment</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -266,15 +268,43 @@ export default function Bookings() {
                           <small>{b.customer_email}</small>
                         </td>
                         <td>
-                            {formatDate(b.date)}
-                              <small>{formatTime(b.time)}</small>
-                                </td>
+                          {formatDate(b.date)}
+                          {b.time && <small>{formatTime(b.time)}</small>}
+                        </td>
                         <td>
                           {b.type}
                           {b.package_name && <small>{b.package_name}</small>}
                         </td>
                         <td>{b.guests}</td>
                         <td className={s.amountCell}>{money(b.amount)}</td>
+                        <td>
+                          {b.downpayment_amount === null ||
+                          b.downpayment_amount === undefined ? (
+                            "—"
+                          ) : (
+                            <div className={s.dpCell}>
+                              <span className={s.dpAmount}>
+                                {money(b.downpayment_amount)}
+                              </span>
+                              <span
+                                className={`${s.pill} ${
+                                  b.downpayment_status === "paid" ? s.confirmed : s.pending
+                                }`}
+                              >
+                                {b.downpayment_status === "paid" ? "Paid" : "Unpaid"}
+                              </span>
+                              <button
+                                type="button"
+                                className={s.smallBtn}
+                                onClick={() =>
+                                  setDownpayment(b, b.downpayment_status !== "paid")
+                                }
+                              >
+                                {b.downpayment_status === "paid" ? "Mark unpaid" : "Mark paid"}
+                              </button>
+                            </div>
+                          )}
+                        </td>
                         <td>
                           <select
                             className={`${s.statusSelect} ${s[b.status]}`}
@@ -312,7 +342,7 @@ export default function Bookings() {
 
                       {open && (
                         <tr className={s.detailRow}>
-                          <td colSpan={8}>
+                          <td colSpan={9}>
                             <dl className={s.detailGrid}>
                               <div>
                                 <dt>Email</dt>
@@ -328,8 +358,34 @@ export default function Bookings() {
                               </div>
                               <div>
                                 <dt>Event date</dt>
-                                <dd>{formatDate(b.date, "long")}</dd>
+                                <dd>
+                                  {formatDate(b.date, "long")}
+                                  {b.time ? ` at ${formatTime(b.time)}` : ""}
+                                </dd>
                               </div>
+                              <div>
+                                <dt>Venue</dt>
+                                <dd>{b.venue || "—"}</dd>
+                              </div>
+                              <div>
+                                <dt>Balance after {DOWNPAYMENT_PERCENT}% downpayment</dt>
+                                <dd>
+                                  {b.downpayment_amount === null ||
+                                  b.downpayment_amount === undefined
+                                    ? "—"
+                                    : money(b.amount - b.downpayment_amount)}
+                                </dd>
+                              </div>
+                              {b.items.length > 0 && (
+                                <div className={s.detailNotes}>
+                                  <dt>Dishes chosen by the customer</dt>
+                                  <dd>
+                                    {b.items
+                                      .map((item) => `${item.section}: ${item.name}`)
+                                      .join("  •  ")}
+                                  </dd>
+                                </div>
+                              )}
                               <div className={s.detailNotes}>
                                 <dt>Notes</dt>
                                 <dd>{b.notes || "No notes."}</dd>

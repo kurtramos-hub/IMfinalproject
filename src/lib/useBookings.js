@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { requestApi } from "./bookingsClient";
+import { money, requestApi } from "./bookingsClient";
 
 export default function useBookings() {
   const [bookings, setBookings] = useState([]);
@@ -70,8 +70,7 @@ export default function useBookings() {
   async function removeBooking(booking) {
     if (
       !window.confirm(
-        `Delete booking #${booking.id} for ${booking.customer_name}?\n\n` +
-          "If this is their only booking, the customer will also be removed from the Customers page."
+        `Delete booking #${booking.id} for ${booking.customer_name}?`
       )
     ) {
       return false;
@@ -81,15 +80,11 @@ export default function useBookings() {
     setNotice("");
 
     try {
-      const result = await requestApi(
+      await requestApi(
         `/api/staff/bookings?id=${encodeURIComponent(booking.id)}`,
         "DELETE"
       );
-      setNotice(
-        result?.customerDeleted
-          ? "Booking deleted. The customer was removed too, since it was their only booking."
-          : "Booking deleted."
-      );
+      setNotice("Booking deleted.");
       await load(true);
       return true;
     } catch (err) {
@@ -98,8 +93,55 @@ export default function useBookings() {
     }
   }
 
+  // The booking object as the API wants it back (every field of the form)
+  const fullPayload = (booking) => ({
+    id: booking.id,
+    customer_id: booking.customer_id,
+    date: booking.date,
+    type: booking.type,
+    guests: booking.guests,
+    amount: booking.amount,
+    notes: booking.notes || "",
+    package_id: booking.package_id,
+    package_name: booking.package_name || "",
+  });
+
+  async function setDownpayment(booking, paid) {
+    setError("");
+    setNotice("");
+
+    try {
+      await requestApi("/api/staff/bookings", "PUT", {
+        ...fullPayload(booking),
+        status: booking.status,
+        downpayment_status: paid ? "paid" : "unpaid",
+      });
+
+      setNotice(
+        paid
+          ? `Downpayment of booking #${booking.id} marked as received.`
+          : `Downpayment of booking #${booking.id} marked as unpaid.`
+      );
+      await load(true);
+    } catch (err) {
+      setError(err.message || "Unable to update the downpayment.");
+    }
+  }
+
   async function changeStatus(booking, status) {
     if (status === booking.status) return;
+
+    if (
+      status === "confirmed" &&
+      booking.downpayment_status === "unpaid" &&
+      booking.downpayment_amount !== null &&
+      booking.downpayment_amount !== undefined &&
+      !window.confirm(
+        `The downpayment of ${money(booking.downpayment_amount)} is not marked as received yet. Confirm this booking anyway?`
+      )
+    ) {
+      return;
+    }
 
     setError("");
     setNotice("");
@@ -109,7 +151,6 @@ export default function useBookings() {
         id: booking.id,
         customer_id: booking.customer_id,
         date: booking.date,
-        time: booking.time,
         type: booking.type,
         guests: booking.guests,
         amount: booking.amount,
@@ -154,6 +195,7 @@ export default function useBookings() {
     saveBooking,
     removeBooking,
     changeStatus,
+    setDownpayment,
     createCustomer,
   };
 }
