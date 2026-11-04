@@ -10,6 +10,7 @@ import {
   downpaymentOf,
   earliestBookingDate,
 } from "../../../lib/bookingRules";
+import { PAYMENT_VALUES, validPaymentReference } from "../../../lib/paymentMethods";
 
 const MENU_SQL = `
   SELECT mi.id, mi.name, mc.name AS category_name
@@ -29,6 +30,8 @@ const SELECT_MINE = `
     b.amount::float AS amount,
     b.downpayment_amount::float AS downpayment_amount,
     COALESCE(b.downpayment_status, 'unpaid') AS downpayment_status,
+    b.payment_method,
+    COALESCE(b.payment_reference, '') AS payment_reference,
     COALESCE(b.package_name, '') AS package_name,
     COALESCE(b.venue, '')        AS venue,
     COALESCE(b.notes, '')        AS notes,
@@ -104,6 +107,7 @@ export default async function handler(req, res) {
       const venue = String(body.venue || "").trim();
       const notes = String(body.notes || "").trim().slice(0, 1000);
       const ids = Array.isArray(body.items) ? body.items.map(Number) : [];
+      const paymentMethod = String(body.payment_method || "");
 
       if (!Number.isInteger(packageId) || packageId < 1) {
         return res.status(400).json({ message: "Please choose a package." });
@@ -123,6 +127,21 @@ export default async function handler(req, res) {
       if (!venue || venue.length > 250) {
         return res.status(400).json({ message: "Please enter the venue or address." });
       }
+
+      // Only the methods we offer are accepted
+      if (!PAYMENT_VALUES.includes(paymentMethod)) {
+        return res.status(400).json({ message: "Please choose a payment method." });
+      }
+
+      // A reference number only makes sense for GCash
+      const referenceRaw =
+        paymentMethod === "gcash" ? String(body.payment_reference || "").trim() : "";
+      if (referenceRaw && !validPaymentReference(referenceRaw)) {
+        return res
+          .status(400)
+          .json({ message: "That GCash reference number doesn't look right." });
+      }
+      const paymentReference = referenceRaw || null;
 
       // The price always comes from the database, never from the browser
       const pkgResult = await pool.query(
@@ -171,8 +190,8 @@ export default async function handler(req, res) {
           `INSERT INTO bookings
              (customer_id, event_date, event_time, event_type, guests, status,
               amount, notes, package_id, package_name, venue, price_per_head,
-              downpayment_amount, downpayment_status)
-           VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, 'unpaid')
+              downpayment_amount, downpayment_status, payment_method, payment_reference)
+           VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, 'unpaid', $13, $14)
            RETURNING id`,
           [
             customerId,
@@ -187,6 +206,8 @@ export default async function handler(req, res) {
             venue,
             perHead,
             downpaymentOf(amount),
+            paymentMethod,
+            paymentReference,
           ]
         );
         const bookingId = created.rows[0].id;

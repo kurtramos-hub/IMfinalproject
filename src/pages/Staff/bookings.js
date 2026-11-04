@@ -1,10 +1,11 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import StaffLayout from "../../components/StaffLayout";
-import BookingForm from "../../components/BookingForm";
+import BookingForm from "../../components/Bookingform";
 import s from "../../styles/StaffLayout.module.css";
 import useBookings from "../../lib/useBookings";
 import { STATUSES, formatDate, money } from "../../lib/bookingsClient";
 import { DOWNPAYMENT_PERCENT, formatTime } from "../../lib/bookingRules";
+import { paymentLabel } from "../../lib/paymentMethods";
 
 const SORTS = {
   soonest: { label: "Event date: soonest first", fn: (a, b) => a.date.localeCompare(b.date) || a.id - b.id },
@@ -86,7 +87,7 @@ export default function Bookings() {
 
     return bookings
       .filter((b) => {
-        const text = `${b.id} ${b.customer_name} ${b.customer_email || ""} ${b.type}`.toLowerCase();
+        const text = `${b.id} ${b.customer_name} ${b.customer_email || ""} ${b.type} ${b.payment_reference || ""}`.toLowerCase();
 
         return (
           text.includes(term) &&
@@ -286,6 +287,12 @@ export default function Bookings() {
                               <span className={s.dpAmount}>
                                 {money(b.downpayment_amount)}
                               </span>
+                              {b.payment_method && (
+                                <small>
+                                  {paymentLabel(b.payment_method)}
+                                  {b.payment_reference ? ` • Ref ${b.payment_reference}` : ""}
+                                </small>
+                              )}
                               <span
                                 className={`${s.pill} ${
                                   b.downpayment_status === "paid" ? s.confirmed : s.pending
@@ -366,6 +373,14 @@ export default function Bookings() {
                               <div>
                                 <dt>Venue</dt>
                                 <dd>{b.venue || "—"}</dd>
+                              </div>
+                              <div>
+                                <dt>Payment method</dt>
+                                <dd>{paymentLabel(b.payment_method) || "—"}</dd>
+                              </div>
+                              <div>
+                                <dt>Payment reference</dt>
+                                <dd>{b.payment_reference || "—"}</dd>
                               </div>
                               <div>
                                 <dt>Balance after {DOWNPAYMENT_PERCENT}% downpayment</dt>
