@@ -10,6 +10,13 @@ const money = (value) =>
 
 const emptyPackage = { name: "", price: "", items: "" };
 
+// Photos are shrunk to this many pixels on the longest side before they are uploaded
+const MAX_PHOTO_SIDE = 800;
+// The biggest file the picker accepts
+const MAX_PHOTO_FILE_MB = 10;
+// true = every NEW menu item needs a photo (also set REQUIRE_IMAGE_ON_CREATE in api/staff/menu.js)
+const PHOTO_REQUIRED = false;
+
 // Categories show up in this order (like the printed menu); any other category goes after them
 const MENU_ORDER = [
   "appetizer",
@@ -23,6 +30,41 @@ const MENU_ORDER = [
   "drinks",
 ];
 
+const photoUrl = (item) =>
+  item?.has_image ? `/api/menu-image/${item.id}?v=${item.image_version || 0}` : "";
+
+// Shrinks a chosen photo and returns it as a small JPEG data URL
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () =>
+        reject(new Error("That file can't be read as a photo. Try a JPG, PNG or WebP."));
+      el.src = url;
+    });
+
+    const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+    const width = Math.max(1, Math.round(img.naturalWidth * scale));
+    const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff"; // transparent PNGs get a white background
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    return canvas.toDataURL("image/jpeg", 0.82);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export default function Menu() {
   const [packages, setPackages] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -32,6 +74,12 @@ export default function Menu() {
   const [categoryName, setCategoryName] = useState("");
   const [itemName, setItemName] = useState("");
   const [itemCategoryId, setItemCategoryId] = useState("");
+
+  // Menu item photo
+  const [photoData, setPhotoData] = useState(""); // a newly chosen photo (data URL)
+  const [removePhoto, setRemovePhoto] = useState(false); // delete the saved photo
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoInputRef = useRef(null);
 
   const [editingPackage, setEditingPackage] = useState(null);
   const [editingCategory, setEditingCategory] = useState(null);
@@ -343,10 +391,55 @@ export default function Menu() {
 
   // MENU ITEMS
 
+  function clearPhoto() {
+    setPhotoData("");
+    setRemovePhoto(false);
+    if (photoInputRef.current) photoInputRef.current.value = "";
+  }
+
   function resetItemForm() {
     setEditingItem(null);
     setItemName("");
     setItemCategoryId(selectedCategory ? String(selectedCategory.id) : "");
+    clearPhoto();
+  }
+
+  async function pickPhoto(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setError("");
+
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose a photo (JPG, PNG or WebP).");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_PHOTO_FILE_MB * 1024 * 1024) {
+      setError(`That photo is too big. Please choose one under ${MAX_PHOTO_FILE_MB} MB.`);
+      event.target.value = "";
+      return;
+    }
+
+    setPhotoBusy(true);
+
+    try {
+      const data = await shrinkPhoto(file);
+      setPhotoData(data);
+      setRemovePhoto(false);
+    } catch (err) {
+      setError(err.message || "Unable to read that photo.");
+      event.target.value = "";
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  function removeChosenPhoto() {
+    setPhotoData("");
+    setRemovePhoto(Boolean(editingItem?.has_image));
+    if (photoInputRef.current) photoInputRef.current.value = "";
   }
 
   async function saveMenuItem(event) {
@@ -364,6 +457,19 @@ export default function Menu() {
       return;
     }
 
+    if (photoBusy) {
+      setError("Please wait a moment, the photo is still being prepared.");
+      return;
+    }
+
+    const hasPhoto =
+      Boolean(photoData) || Boolean(editingItem?.has_image && !removePhoto);
+
+    if (PHOTO_REQUIRED && !hasPhoto) {
+      setError("Please add a photo of the dish.");
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -371,6 +477,9 @@ export default function Menu() {
         name: itemName.trim(),
         category_id: Number(itemCategoryId),
       };
+
+      if (photoData) payload.image = photoData;
+      if (editingItem && removePhoto && !photoData) payload.remove_image = true;
 
       if (editingItem) {
         await requestApi("/api/staff/menu", "PUT", {
@@ -398,6 +507,7 @@ export default function Menu() {
     setEditingItem(item);
     setItemName(item.name);
     setItemCategoryId(item.category_id ? String(item.category_id) : "");
+    clearPhoto();
 
     setError("");
     setNotice("");
@@ -435,6 +545,7 @@ export default function Menu() {
     setItemCategoryId(String(category.id));
     setEditingItem(null);
     setItemName("");
+    clearPhoto();
     setItemSearch("");
     setError("");
     setNotice("");
@@ -493,6 +604,10 @@ export default function Menu() {
   const categoryItemTotal = selectedCategory
     ? itemCounts[Number(selectedCategory.id)] || 0
     : 0;
+
+  // The photo shown in the form: a newly chosen one, or the saved one
+  const currentPhoto =
+    photoData || (editingItem && !removePhoto ? photoUrl(editingItem) : "");
 
   return (
     <StaffLayout
@@ -949,6 +1064,47 @@ export default function Menu() {
                   </div>
                 </div>
 
+                <div className={s.formField}>
+                  <label className={s.formLabel} htmlFor="menuItemPhoto">
+                    Photo{PHOTO_REQUIRED ? "" : " (optional)"}
+                  </label>
+
+                  <div className="mp-row">
+                    <div className="mp-preview">
+                      {currentPhoto ? (
+                        <img src={currentPhoto} alt="Preview of the dish" />
+                      ) : (
+                        <span>{photoBusy ? "Preparing..." : "No photo"}</span>
+                      )}
+                    </div>
+
+                    <div className="mp-controls">
+                      <input
+                        id="menuItemPhoto"
+                        ref={photoInputRef}
+                        className="mp-file"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={pickPhoto}
+                      />
+
+                      <small className={s.muted}>
+                        JPG, PNG or WebP. Big photos are shrunk automatically.
+                      </small>
+
+                      {currentPhoto && (
+                        <button
+                          type="button"
+                          className={s.deleteBtn}
+                          onClick={removeChosenPhoto}
+                        >
+                          Remove photo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
                 <div className={s.formActions}>
                   {editingItem && (
                     <button
@@ -960,7 +1116,11 @@ export default function Menu() {
                     </button>
                   )}
 
-                  <button className={s.btn} type="submit" disabled={saving}>
+                  <button
+                    className={s.btn}
+                    type="submit"
+                    disabled={saving || photoBusy}
+                  >
                     {saving
                       ? "Saving..."
                       : editingItem
@@ -985,7 +1145,20 @@ export default function Menu() {
                 <ul className={s.itemList}>
                   {visibleItems.map((item) => (
                     <li key={item.id} className={s.itemRow}>
-                      <span className={s.itemName}>{item.name}</span>
+                      <div className="mp-name">
+                        {item.has_image ? (
+                          <img
+                            className="mp-thumb"
+                            src={photoUrl(item)}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className="mp-thumb mp-none" aria-hidden="true" />
+                        )}
+
+                        <span className={s.itemName}>{item.name}</span>
+                      </div>
 
                       <div className={s.cardActions}>
                         <button
@@ -1020,6 +1193,75 @@ export default function Menu() {
           )}
         </>
       )}
+
+      <style jsx global>{`
+        .mp-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 16px;
+        }
+        .mp-preview {
+          display: grid;
+          place-items: center;
+          width: 96px;
+          height: 96px;
+          overflow: hidden;
+          border: 1px dashed #3a3a3a;
+          border-radius: 10px;
+          background: #0b0b0b;
+          color: #9a9a9a;
+          font-size: 11px;
+          text-align: center;
+        }
+        .mp-preview img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        .mp-controls {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 8px;
+          min-width: 0;
+        }
+        .mp-file {
+          max-width: 100%;
+          color: #ececec;
+          font: inherit;
+          font-size: 12px;
+        }
+        .mp-file::file-selector-button {
+          margin-right: 10px;
+          padding: 7px 12px;
+          border: 1px solid #66551e;
+          border-radius: 6px;
+          background: #1a170a;
+          color: #d6b335;
+          font: inherit;
+          cursor: pointer;
+        }
+        .mp-name {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          min-width: 0;
+        }
+        .mp-thumb {
+          flex-shrink: 0;
+          width: 48px;
+          height: 48px;
+          border: 1px solid #2d2d2d;
+          border-radius: 8px;
+          background: #0b0b0b;
+          object-fit: cover;
+        }
+        .mp-none {
+          border-style: dashed;
+          background: #121212;
+        }
+      `}</style>
     </StaffLayout>
   );
 }
