@@ -72,8 +72,8 @@ function ProfileMenu({ customer }) {
       title={customer.name}
     >
       <svg
-        width="26"
-        height="26"
+        width="22"
+        height="22"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -125,7 +125,7 @@ export default function Home({ customer, menuCategories, packages }) {
       <nav className={`navbar${scrolled ? " scrolled" : ""}`} aria-label="Main">
         <div className="nav-left">
           <a href="#home">HOME</a>
-          <a href="#menu">MENU</a>
+          <a href="#packages">PACKAGES</a>
         </div>
 
         <a href="#home" className="brand">
@@ -135,9 +135,11 @@ export default function Home({ customer, menuCategories, packages }) {
         </a>
 
         <div className="nav-right">
-          <a href="#packages">PACKAGES</a>
+          <a href="#menu">MENU</a>
           <a href="#contact">ABOUT US</a>
+        </div>
 
+        <div className="nav-actions">
           {customer ? (
             <ProfileMenu customer={customer} />
           ) : (
@@ -162,8 +164,8 @@ export default function Home({ customer, menuCategories, packages }) {
         {menuOpen && (
           <div id="mobile-links" className="mobile-links">
             <a href="#home" onClick={closeMenu}>HOME</a>
-            <a href="#menu" onClick={closeMenu}>MENU</a>
             <a href="#packages" onClick={closeMenu}>PACKAGES</a>
+            <a href="#menu" onClick={closeMenu}>MENU</a>
             <a href="#contact" onClick={closeMenu}>ABOUT US</a>
           </div>
         )}
