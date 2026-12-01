@@ -80,7 +80,12 @@ export function groupMenuRows(rows) {
 
     grouped[place.group] = grouped[place.group] || {};
     grouped[place.group][place.tab] = grouped[place.group][place.tab] || [];
-    grouped[place.group][place.tab].push({ id: Number(row.id), name: String(row.name) });
+    grouped[place.group][place.tab].push({
+      id: Number(row.id),
+      name: String(row.name),
+      // version of the dish photo, null when the dish has no photo
+      photo: row.photo_v ? Number(row.photo_v) : null,
+    });
   }
 
   return grouped;

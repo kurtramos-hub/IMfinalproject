@@ -453,3 +453,37 @@
 .dpCell{display:flex;flex-direction:column;align-items:center;gap:6px}
 .dpAmount{font-size:11px;font-weight:600;white-space:nowrap}
 .table td .dpCell .smallBtn{padding:4px 9px;font-size:10px;white-space:nowrap}
+
+/* ===== RESPONSIVE: laptops, tablets and phones ===== */
+
+/* Grids never get wider than the screen (a fixed 250-290px column overflowed small phones) */
+.cards{grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr))}
+.menuGrid{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.pkgGrid{grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))}
+.catGrid{grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))}
+
+/* The bookings table keeps a readable width, the panel scrolls sideways on small screens */
+.table{min-width:900px}
+
+/* Tablets: the dashboard columns stack earlier */
+@media (max-width:900px){
+  .dashGrid{grid-template-columns:1fr}
+  .main{padding-left:24px;padding-right:24px}
+}
+
+/* Phones */
+@media (max-width:700px){
+  .main{padding:32px 12px 56px}
+  .title{font-size:22px}
+  .subtitle{margin:16px 0 24px;font-size:13px}
+  .panel:not(.tablePanel){padding:18px}
+  .menuToolbar .btn{width:100%}
+  .calHead h2{font-size:20px}
+}
+
+/* Touch screens: buttons large enough to tap */
+@media (pointer:coarse){
+  .smallBtn,.deleteBtn,.secondaryBtn{min-height:38px}
+  .sq{width:40px;height:38px}
+  .link{padding:6px 0}
+}

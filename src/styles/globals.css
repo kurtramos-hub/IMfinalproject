@@ -1279,3 +1279,162 @@ button {
 .package-items {
   margin-bottom: 0;
 }
+
+/* ===== RESPONSIVE: laptops, tablets and phones ===== */
+
+/* Laptops (1366px and smaller): a tighter navbar so every link and button fits */
+@media (max-width: 1500px) {
+  .navbar {
+    padding-left: 3%;
+    padding-right: 3%;
+    column-gap: 24px;
+  }
+
+  .nav-left,
+  .nav-right {
+    gap: 20px;
+  }
+
+  .nav-left a,
+  .nav-right a {
+    font-size: 12px;
+  }
+
+  .nav-right a.nav-login,
+  .nav-right a.nav-signup {
+    padding: 8px 14px;
+  }
+}
+
+/* Tablets and phones: logo on the left, buttons and the menu icon on the right.
+   The links (Home, Menu, Packages, About us) move into the menu panel. */
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-top: 90px;
+  }
+
+  .navbar,
+  .navbar.scrolled {
+    display: flex;
+    justify-content: space-between;
+    min-height: 76px;
+    padding: 12px 5%;
+  }
+
+  .nav-left {
+    display: none;
+  }
+
+  .nav-right {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  .nav-right a:not(.nav-login):not(.nav-signup):not(.pm-btn) {
+    display: none;
+  }
+
+  .nav-right a.nav-login,
+  .nav-right a.nav-signup {
+    padding: 9px 14px;
+    font-size: 12px;
+  }
+
+  .brand {
+    align-items: flex-start;
+    width: auto;
+    min-width: 0;
+  }
+
+  .brand::before,
+  .brand::after {
+    display: none;
+  }
+
+  .mobile-menu {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-left: 12px;
+    padding: 0;
+    font-size: 18px;
+    line-height: 1;
+    border-radius: 8px;
+  }
+
+  .mobile-links {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 9;
+    padding: 8px 5% 16px;
+    background: #030303;
+    border-top: 1px solid #5f4c0c;
+    border-bottom: 1px solid #5f4c0c;
+  }
+
+  .mobile-links a {
+    padding: 15px 4px;
+    border-bottom: 1px solid #1d1d1d;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  .mobile-links a:hover {
+    color: var(--gold);
+  }
+
+  .hero-content {
+    padding-left: 5%;
+    padding-right: 5%;
+  }
+}
+
+/* Easier to read on phones: the menu cards and the strip at the bottom of the hero */
+@media (max-width: 700px) {
+  .menu-card h3 {
+    font-size: 12px;
+  }
+
+  .menu-card ul {
+    font-size: 12px;
+  }
+
+  .package-items {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 600px) {
+  .hero-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+
+  .hero-content {
+    padding-bottom: 72px;
+  }
+}
+
+/* Touch screens: bigger things to tap */
+@media (pointer: coarse) {
+  .menu-chip {
+    padding: 10px 16px;
+  }
+
+  .nav-right a.nav-login,
+  .nav-right a.nav-signup,
+  .ghost-button {
+    min-height: 44px;
+  }
+}

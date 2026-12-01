@@ -8,6 +8,10 @@ import { toList, readPackageItems, groupMenuRows, buildSections } from "../../li
 
 const peso = (n) => `₱${Number(n || 0).toLocaleString("en-PH")}`;
 
+// The photo the staff uploaded on the Menu page. The version in the address makes
+// the browser load the new picture right away when staff change it.
+const photoUrl = (id, version) => `/api/menu-image/${id}?v=${version}`;
+
 export async function getServerSideProps({ req, res, query }) {
   res.setHeader("Cache-Control", "private, no-store");
 
@@ -42,12 +46,27 @@ export async function getServerSideProps({ req, res, query }) {
 
   try {
     // mi.id keeps the order in which staff added the dishes
-    const rows = await sql`
-      SELECT mi.id, mi.name, mc.name AS category_name
-        FROM menu_items mi
-        JOIN menu_categories mc ON mc.id = mi.category_id
-       ORDER BY mc.name ASC, mi.id ASC
-    `;
+    let rows;
+
+    try {
+      rows = await sql`
+        SELECT mi.id, mi.name, mc.name AS category_name,
+               (extract(epoch from p.updated_at))::bigint AS photo_v
+          FROM menu_items mi
+          JOIN menu_categories mc ON mc.id = mi.category_id
+          LEFT JOIN menu_item_images p ON p.item_id = mi.id
+         ORDER BY mc.name ASC, mi.id ASC
+      `;
+    } catch (photoErr) {
+      // the menu_item_images table is missing: show the menu without pictures
+      console.error("menu photos unavailable:", photoErr.message);
+      rows = await sql`
+        SELECT mi.id, mi.name, mc.name AS category_name
+          FROM menu_items mi
+          JOIN menu_categories mc ON mc.id = mi.category_id
+         ORDER BY mc.name ASC, mi.id ASC
+      `;
+    }
 
     // Only sections the package includes, and that have dishes, are shown
     sections = buildSections(wanted, groupMenuRows(rows));
@@ -249,7 +268,19 @@ export default function ChooseMenu({ pkg, sections, extras, loadError }) {
                         aria-pressed={on}
                         onClick={() => toggle(section, item.id)}
                       >
-                        <span className="mn-photo" />
+                        <span className="mn-photo">
+                          {item.photo && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={photoUrl(item.id, item.photo)}
+                              alt=""
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }}
+                            />
+                          )}
+                        </span>
                         <span className="mn-name">{item.name}</span>
                       </button>
                     );
@@ -507,6 +538,8 @@ export default function ChooseMenu({ pkg, sections, extras, loadError }) {
         /* Square photo. Put the food picture at public/images/food.jpg;
            until then the restaurant photo shows instead. */
         .mn-photo {
+          position: relative;
+          overflow: hidden;
           display: block;
           width: 100%;
           aspect-ratio: 1 / 1;
@@ -514,6 +547,13 @@ export default function ChooseMenu({ pkg, sections, extras, loadError }) {
           background:
             url("/images/food.jpg") center / cover no-repeat,
             #1d1c17 url("/images/home.jpg") center / cover no-repeat;
+        }
+        .mn-photo img {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
         }
         .mn-name {
           font-size: 12px;
