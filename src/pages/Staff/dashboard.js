@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { Icon, Status } from "../../components/StaffLayout";
-import BookingForm from "../../components/BookingForm";
+import BookingForm from "../../components/Bookingform";
 import s from "../../styles/StaffLayout.module.css";
 import useBookings from "../../lib/useBookings";
 import { STATUSES, dateParts, money } from "../../lib/bookingsClient";

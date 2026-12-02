@@ -20,14 +20,6 @@ import {
   peso,
   tooClose,
 } from "../../lib/bookingRules";
-import {
-  GCASH_NAME,
-  GCASH_NUMBER,
-  PAYMENT_ADDRESS,
-  PAYMENT_METHODS,
-  paymentLabel,
-  validPaymentReference,
-} from "../../lib/paymentMethods";
 
 export async function getServerSideProps({ req, res, query }) {
   res.setHeader("Cache-Control", "private, no-store");
@@ -91,19 +83,25 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
     type: "",
     venue: "",
     notes: "",
-    payment_method: "",
-    payment_reference: "",
   });
   const [blocked, setBlocked] = useState([]); // start times already booked that day
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(null);
+  const [addresses, setAddresses] = useState([]); // saved in the profile
 
   const setField = (field) => (e) => {
     setError("");
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
   };
+
+  // The customer's saved addresses (if the list can't load, the field simply stays manual)
+  useEffect(() => {
+    requestApi("/api/users/addresses")
+      .then((list) => setAddresses(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
 
   // Look up the times that are already taken whenever the date changes
   useEffect(() => {
@@ -142,12 +140,6 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
   const guestsOk = Number.isInteger(guests) && guests >= MIN_GUESTS && guests <= MAX_GUESTS;
   const total = guestsOk ? pkg.price * guests : null;
 
-  const dpAmount = total !== null ? downpaymentOf(total) : null;
-  const dpText =
-    dpAmount !== null
-      ? `your ${peso(dpAmount)} downpayment`
-      : `your ${DOWNPAYMENT_PERCENT}% downpayment`;
-
   async function submit(event) {
     event.preventDefault();
     setError("");
@@ -177,18 +169,6 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
       setError("Please enter the venue or address.");
       return;
     }
-    if (!form.payment_method) {
-      setError("Please choose a payment method.");
-      return;
-    }
-    if (
-      form.payment_method === "gcash" &&
-      form.payment_reference.trim() &&
-      !validPaymentReference(form.payment_reference)
-    ) {
-      setError("That GCash reference number doesn't look right. Check it and try again.");
-      return;
-    }
 
     setSubmitting(true);
 
@@ -202,9 +182,6 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
         type: form.type.trim(),
         venue: form.venue.trim(),
         notes: form.notes.trim(),
-        payment_method: form.payment_method,
-        payment_reference:
-          form.payment_method === "gcash" ? form.payment_reference.trim() : "",
       });
 
       setDone(booking);
@@ -244,10 +221,6 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
               <div><dt>Date</dt><dd>{formatDateLong(done.date)}</dd></div>
               <div><dt>Start time</dt><dd>{formatTime(done.time)}</dd></div>
               <div><dt>Guests</dt><dd>{done.guests}</dd></div>
-              <div>
-                <dt>Payment</dt>
-                <dd>{paymentLabel(done.payment_method || form.payment_method)}</dd>
-              </div>
               <div><dt>Venue</dt><dd>{done.venue}</dd></div>
               <div className="bk-total-row"><dt>Total</dt><dd>{peso(done.amount)}</dd></div>
               <div className="bk-total-row">
@@ -285,19 +258,21 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
       </Head>
 
       <div className="bk-wrap">
-        <Link
-          href={`/users/menu?package=${pkg.id}`}
-          className="bk-back"
-          aria-label="Back to menu"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <line x1="19" x2="5" y1="12" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-        </Link>
+        <div className="bk-head">
+          <Link
+            href={`/users/menu?package=${pkg.id}`}
+            className="bk-back"
+            aria-label="Back to menu"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="19" x2="5" y1="12" y2="12" />
+              <polyline points="12 19 5 12 12 5" />
+            </svg>
+          </Link>
 
-        <h1 className="bk-title">Booking details</h1>
+          <h1 className="bk-title">Booking details</h1>
+        </div>
 
         <div className="bk-layout">
           <form className="bk-form" onSubmit={submit} noValidate>
@@ -375,6 +350,31 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
               </datalist>
             </div>
 
+            {addresses.length > 0 && (
+              <div className="bk-field">
+                <label htmlFor="bk-saved">Saved addresses</label>
+                <select
+                  id="bk-saved"
+                  value=""
+                  onChange={(e) => {
+                    const chosen = addresses.find((a) => String(a.id) === e.target.value);
+                    if (chosen) {
+                      setError("");
+                      setForm((prev) => ({ ...prev, venue: chosen.address }));
+                    }
+                  }}
+                >
+                  <option value="">Use a saved address...</option>
+                  {addresses.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.label}
+                      {a.is_default ? " (default)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div className="bk-field">
               <label htmlFor="bk-venue">Venue / address</label>
               <input
@@ -397,65 +397,6 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
                 maxLength={1000}
               />
             </div>
-
-            <fieldset className="bk-methods">
-              <legend>Payment method</legend>
-
-              <div className="bk-method-list">
-                {PAYMENT_METHODS.map((m) => (
-                  <label
-                    key={m.value}
-                    className={`bk-method${form.payment_method === m.value ? " on" : ""}`}
-                  >
-                    <input
-                      type="radio"
-                      name="payment_method"
-                      value={m.value}
-                      checked={form.payment_method === m.value}
-                      onChange={setField("payment_method")}
-                    />
-                    <span>{m.label}</span>
-                  </label>
-                ))}
-              </div>
-
-              {form.payment_method === "cash" && (
-                <p className="bk-method-hint">
-                  Pay {dpText} in cash at our location ({PAYMENT_ADDRESS}). Your booking is
-                  confirmed once we receive it.
-                </p>
-              )}
-
-              {form.payment_method === "debit_card" && (
-                <p className="bk-method-hint">
-                  Pay {dpText} by debit card at our location ({PAYMENT_ADDRESS}). We never collect
-                  card details on this website.
-                </p>
-              )}
-
-              {form.payment_method === "gcash" && (
-                <>
-                  <p className="bk-method-hint">
-                    {GCASH_NUMBER
-                      ? `Send ${dpText} to GCash number ${GCASH_NUMBER}${
-                          GCASH_NAME ? ` (${GCASH_NAME})` : ""
-                        }.`
-                      : `Our team will message you the GCash details so you can send ${dpText}.`}
-                  </p>
-
-                  <div className="bk-field">
-                    <label htmlFor="bk-ref">GCash reference number (optional)</label>
-                    <input
-                      id="bk-ref"
-                      placeholder="Add it once you've paid"
-                      value={form.payment_reference}
-                      onChange={setField("payment_reference")}
-                      maxLength={40}
-                    />
-                  </div>
-                </>
-              )}
-            </fieldset>
 
             {error && (
               <p className="bk-error" role="alert">
@@ -501,10 +442,6 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
                     : "—"}
                 </b>
               </div>
-              <div>
-                <span>Payment</span>
-                <b>{paymentLabel(form.payment_method) || "—"}</b>
-              </div>
             </div>
 
             <h3>Your dishes</h3>
@@ -548,7 +485,20 @@ function BookingStyles() {
         max-width: 960px;
         margin: 0 auto;
       }
+      /* Back button and title share one row: the button on the left, the title in the middle */
+      .bk-head {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        margin: 8px 0 28px;
+      }
       .bk-back {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
         display: inline-grid;
         place-items: center;
         width: 40px;
@@ -561,7 +511,8 @@ function BookingStyles() {
         background: #1f1f1f;
       }
       .bk-title {
-        margin: 8px 0 28px;
+        margin: 0;
+        padding: 0 52px;
         text-align: center;
         font-size: 26px;
         font-weight: 500;
@@ -858,69 +809,6 @@ function BookingStyles() {
         margin-top: 24px;
       }
 
-      /* Payment method */
-      .bk-methods {
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
-      }
-      .bk-methods legend {
-        margin-bottom: 8px;
-        padding: 0;
-        font-size: 12px;
-        color: #9a9a9a;
-      }
-      .bk-method-list {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 10px;
-      }
-      .bk-method {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 12px 8px;
-        border: 1px solid #2d2d2d;
-        border-radius: 8px;
-        background: #0b0b0b;
-        font-size: 13px;
-        cursor: pointer;
-        transition: border-color 0.2s, background-color 0.2s, color 0.2s;
-      }
-      .bk-method input {
-        position: absolute;
-        inset: 0;
-        opacity: 0;
-        cursor: pointer;
-      }
-      .bk-method:hover {
-        border-color: #66551e;
-      }
-      .bk-method.on {
-        border-color: #d6b335;
-        background: #1a170a;
-        color: #d6b335;
-        font-weight: 600;
-      }
-      .bk-method:focus-within {
-        outline: 2px solid #d6b335;
-        outline-offset: 2px;
-      }
-      .bk-method-hint {
-        margin: 12px 0 0;
-        padding: 10px 12px;
-        border-radius: 8px;
-        background: #1a170a;
-        font-size: 12px;
-        line-height: 1.5;
-        color: #e6c84a;
-      }
-      .bk-methods .bk-field {
-        margin-top: 12px;
-      }
-
       @media (max-width: 800px) {
         .bk-layout {
           grid-template-columns: 1fr;
@@ -937,9 +825,6 @@ function BookingStyles() {
         .bk-form,
         .bk-summary {
           padding: 18px;
-        }
-        .bk-method-list {
-          grid-template-columns: 1fr;
         }
       }
     `}</style>

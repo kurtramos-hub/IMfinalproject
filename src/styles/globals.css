@@ -1438,3 +1438,102 @@ button {
     min-height: 44px;
   }
 }
+
+/* ===== HEADER: links balanced around the logo, account buttons on the right ===== */
+
+/* The logo sits in the middle, HOME and MENU on its left, PACKAGES and ABOUT US on its right.
+   LOG IN and SIGN UP (or the profile icon) are pinned to the right edge of the header,
+   so they no longer pull the right side heavier than the left. */
+.nav-actions {
+  position: absolute;
+  top: 50%;
+  right: 8%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.nav-actions a.nav-login,
+.nav-actions a.nav-signup {
+  padding: 9px 18px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+.nav-actions a.nav-login {
+  color: var(--gold);
+}
+
+.nav-actions a.nav-login:hover {
+  background: rgba(216, 182, 56, 0.12);
+  color: var(--gold-light);
+}
+
+.nav-actions a.nav-signup {
+  background: var(--gold);
+  color: #090909;
+}
+
+.nav-actions a.nav-signup:hover {
+  background: transparent;
+  color: var(--gold-light);
+}
+
+@media (max-width: 1500px) {
+  .nav-actions {
+    right: 3%;
+  }
+
+  .nav-actions a.nav-login,
+  .nav-actions a.nav-signup {
+    padding: 8px 14px;
+    font-size: 12px;
+  }
+}
+
+/* Tablets and phones: the links live in the menu panel, the buttons stay next to the menu icon */
+@media (max-width: 1023px) {
+  .nav-right {
+    display: none;
+  }
+
+  .nav-actions {
+    position: static;
+    transform: none;
+    margin-left: auto;
+    gap: 10px;
+  }
+}
+
+/* ===== HEADER: gold lines beside the logo (like the design) ===== */
+
+/* Longer lines that reach out toward the links, with a clear gap before them */
+.brand::before {
+  left: -22px;
+  width: 48px;
+}
+
+.brand::after {
+  right: -22px;
+  width: 48px;
+}
+
+@media (max-width: 1500px) {
+  .navbar {
+    column-gap: 34px;
+  }
+}
+
+/* Phones and tablets keep the logo alone (the lines would crowd the buttons) */
+@media (max-width: 1023px) {
+  .brand::before,
+  .brand::after {
+    display: none;
+  }
+}
