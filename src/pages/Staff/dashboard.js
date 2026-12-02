@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { Icon, Status } from "../../components/StaffLayout";
 import BookingForm from "../../components/Bookingform";
+import ConfirmModal from "../../components/ConfirmModal";
 import s from "../../styles/StaffLayout.module.css";
 import useBookings from "../../lib/useBookings";
 import { STATUSES, dateParts, money } from "../../lib/bookingsClient";
@@ -25,6 +26,8 @@ export default function Dashboard() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null); // booking waiting for confirmation
+  const [deleting, setDeleting] = useState(false);
   const formRef = useRef(null);
 
   function openForm(booking = null) {
@@ -48,9 +51,31 @@ export default function Dashboard() {
     if (ok) closeForm();
   }
 
-  async function handleDelete(booking) {
-    const ok = await removeBooking(booking);
-    if (ok && editing?.id === booking.id) closeForm();
+  // The Delete button now only opens the floating confirmation
+  function handleDelete(booking) {
+    setPendingDelete(booking);
+  }
+
+  // Runs when the person confirms in the floating dialog
+  async function confirmDelete() {
+    const booking = pendingDelete;
+    if (!booking) return;
+
+    setDeleting(true);
+
+    // removeBooking may still ask with the browser's own confirm box. The person has just
+    // confirmed in our dialog, so answer that native box automatically for this one call.
+    const nativeConfirm = window.confirm;
+    window.confirm = () => true;
+
+    try {
+      const ok = await removeBooking(booking);
+      if (ok && editing?.id === booking.id) closeForm();
+    } finally {
+      window.confirm = nativeConfirm;
+      setDeleting(false);
+      setPendingDelete(null);
+    }
   }
 
   const count = (status) => bookings.filter((b) => b.status === status).length;
@@ -113,6 +138,7 @@ export default function Dashboard() {
               <BookingForm
                 key={editing?.id ?? "new"}
                 booking={editing}
+                bookings={bookings}
                 customers={customers}
                 packages={packages}
                 saving={saving}
@@ -247,6 +273,21 @@ export default function Dashboard() {
           </div>
         </>
       )}
+
+      {/* Floating delete confirmation */}
+      <ConfirmModal
+        open={pendingDelete !== null}
+        title="Delete booking?"
+        message={
+          pendingDelete
+            ? `Booking #${pendingDelete.id} for ${pendingDelete.customer_name} will be permanently deleted.`
+            : ""
+        }
+        confirmLabel="Delete"
+        busy={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setPendingDelete(null)}
+      />
     </>
   );
 }

@@ -93,11 +93,13 @@ export default function useBookings() {
     }
   }
 
-  // The booking object as the API wants it back (every field of the form)
+  // The booking object as the API wants it back (every field of the form).
+  // The start time is included so a status or downpayment change never drops it.
   const fullPayload = (booking) => ({
     id: booking.id,
     customer_id: booking.customer_id,
     date: booking.date,
+    ...(booking.time ? { time: String(booking.time).slice(0, 5) } : {}),
     type: booking.type,
     guests: booking.guests,
     amount: booking.amount,
@@ -148,15 +150,7 @@ export default function useBookings() {
 
     try {
       await requestApi("/api/staff/bookings", "PUT", {
-        id: booking.id,
-        customer_id: booking.customer_id,
-        date: booking.date,
-        type: booking.type,
-        guests: booking.guests,
-        amount: booking.amount,
-        notes: booking.notes || "",
-        package_id: booking.package_id,
-        package_name: booking.package_name || "",
+        ...fullPayload(booking),
         status,
       });
 

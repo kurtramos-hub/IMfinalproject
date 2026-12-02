@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import s from "../styles/StaffLayout.module.css";
-import { BOOKING_TYPES, STATUSES, money } from "../lib/bookingsClient";
+import { BOOKING_TYPES, STATUSES, money, requestApi } from "../lib/bookingsClient";
+import { GAP_HOURS, TIME_SLOTS, formatTime, tooClose } from "../lib/bookingRules";
 
 const emptyForm = {
   customer_id: "",
   package_id: "",
   date: "",
+  time: "",
   type: "",
   guests: "",
   amount: "",
@@ -15,10 +17,18 @@ const emptyForm = {
 
 const emptyCustomer = { name: "", email: "", phone: "" };
 
+// "18:00:00" or "18:00" -> "18:00"
+const hhmm = (value) => (value ? String(value).slice(0, 5) : "");
+
+// Read the date and time of a booking whichever way the API names them
+const dateOf = (b) => String(b.date ?? b.event_date ?? "").slice(0, 10);
+const timeOf = (b) => hhmm(b.time ?? b.event_time);
+
 // Use with a key so it resets when switching booking:
 // <BookingForm key={editing?.id ?? "new"} booking={editing} ... />
 export default function BookingForm({
   booking,
+  bookings = [], // optional: used until the latest list has been loaded
   customers,
   packages = [],
   saving,
@@ -32,6 +42,7 @@ export default function BookingForm({
           customer_id: String(booking.customer_id),
           package_id: booking.package_id ? String(booking.package_id) : "",
           date: booking.date,
+          time: timeOf(booking),
           type: booking.type,
           guests: String(booking.guests),
           amount: String(booking.amount ?? ""),
@@ -44,6 +55,8 @@ export default function BookingForm({
   // When editing, the saved amount is kept; a hint offers the computed amount instead
   const [amountTouched, setAmountTouched] = useState(Boolean(booking));
   const [error, setError] = useState("");
+  const [latest, setLatest] = useState(null); // freshest list of bookings from the server
+  const [checking, setChecking] = useState(false);
 
   const addingCustomer = form.customer_id === "new";
   const idPrefix = booking ? `edit-${booking.id}` : "new";
@@ -61,11 +74,85 @@ export default function BookingForm({
       ? Number(selectedPackage.price) * guestsNumber
       : null;
 
+  // Start times already booked on a date (cancelled bookings and this booking itself don't count)
+  function takenTimes(list, date) {
+    if (!date) return [];
+
+    return list
+      .filter(
+        (b) =>
+          dateOf(b) === date &&
+          b.status !== "cancelled" &&
+          timeOf(b) &&
+          b.id !== booking?.id
+      )
+      .map(timeOf);
+  }
+
+  // Whenever the date changes, load the latest bookings so the taken times are up to date
+  useEffect(() => {
+    if (!form.date) return undefined;
+
+    const date = form.date;
+    let cancelled = false;
+    setChecking(true);
+
+    requestApi("/api/staff/bookings")
+      .then((list) => {
+        if (cancelled || !Array.isArray(list)) return;
+        setLatest(list);
+
+        // forget the chosen time if it turned out to be taken
+        const taken = takenTimes(list, date);
+        setForm((prev) =>
+          prev.date === date && prev.time && taken.some((t) => tooClose(t, prev.time))
+            ? { ...prev, time: "" }
+            : prev
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.date]);
+
+  const source = latest ?? bookings;
+
+  const blocked = useMemo(
+    () => takenTimes(source, form.date),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [source, form.date, booking?.id]
+  );
+
+  // A saved time that is not in the usual list is still shown so it isn't lost
+  const timeOptions =
+    form.time && !TIME_SLOTS.includes(form.time)
+      ? [form.time, ...TIME_SLOTS]
+      : TIME_SLOTS;
+
   const setField = (field) => (e) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
   const setCustomerField = (field) => (e) =>
     setNewCustomer((prev) => ({ ...prev, [field]: e.target.value }));
+
+  // New date: forget the chosen time if that time is already taken on the new date
+  function changeDate(e) {
+    const date = e.target.value;
+    const taken = takenTimes(source, date);
+
+    setForm((prev) => ({
+      ...prev,
+      date,
+      time:
+        prev.time && taken.some((t) => tooClose(t, prev.time)) ? "" : prev.time,
+    }));
+  }
 
   function amountFor(packageId, guests) {
     const pkg = packages.find((p) => String(p.id) === packageId);
@@ -130,6 +217,18 @@ export default function BookingForm({
       return;
     }
 
+    if (!form.time) {
+      setError("Please choose a start time.");
+      return;
+    }
+
+    if (blocked.some((t) => tooClose(t, form.time))) {
+      setError(
+        `That start time is too close to another booking. We need ${GAP_HOURS} hours between bookings on the same day.`
+      );
+      return;
+    }
+
     if (!form.type.trim()) {
       setError("Please enter the event type.");
       return;
@@ -172,6 +271,7 @@ export default function BookingForm({
           ? selectedPackage?.name || booking?.package_name || ""
           : "",
         date: form.date,
+        time: form.time,
         type: form.type.trim(),
         guests,
         amount,
@@ -225,27 +325,45 @@ export default function BookingForm({
             className={s.input}
             type="date"
             value={form.date}
-            onChange={setField("date")}
+            onChange={changeDate}
           />
         </div>
 
         <div className={s.formField}>
-          <label className={s.formLabel} htmlFor={`${idPrefix}-status`}>
-            Status
+          <label className={s.formLabel} htmlFor={`${idPrefix}-time`}>
+            Start time
           </label>
 
           <select
-            id={`${idPrefix}-status`}
+            id={`${idPrefix}-time`}
             className={s.input}
-            value={form.status}
-            onChange={setField("status")}
+            value={form.time}
+            onChange={setField("time")}
+            disabled={!form.date}
           >
-            {STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status.charAt(0).toUpperCase() + status.slice(1)}
-              </option>
-            ))}
+            <option value="">
+              {form.date ? "Select a time" : "Choose a date first"}
+            </option>
+
+            {timeOptions.map((slot) => {
+              const taken = blocked.some((t) => tooClose(t, slot));
+
+              return (
+                <option key={slot} value={slot} disabled={taken}>
+                  {formatTime(slot)}
+                  {taken ? " (not available)" : ""}
+                </option>
+              );
+            })}
           </select>
+
+          {form.date && (
+            <span className={s.amountHint}>
+              {checking
+                ? "Checking available times..."
+                : `${GAP_HOURS} hours are needed between bookings on the same day.`}
+            </span>
+          )}
         </div>
       </div>
 
@@ -403,6 +521,25 @@ export default function BookingForm({
               )}
             </span>
           )}
+        </div>
+
+        <div className={s.formField}>
+          <label className={s.formLabel} htmlFor={`${idPrefix}-status`}>
+            Status
+          </label>
+
+          <select
+            id={`${idPrefix}-status`}
+            className={s.input}
+            value={form.status}
+            onChange={setField("status")}
+          >
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status.charAt(0).toUpperCase() + status.slice(1)}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

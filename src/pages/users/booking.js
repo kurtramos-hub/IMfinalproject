@@ -271,7 +271,7 @@ export default function BookingDetails({ pkg, chosen, itemIds, customerName }) {
             </svg>
           </Link>
 
-          <h1 className="bk-title">Booking details</h1>
+          <h1 className="bk-title">Booking Details</h1>
         </div>
 
         <div className="bk-layout">
@@ -487,37 +487,38 @@ function BookingStyles() {
       }
       /* Back button and title share one row: the button on the left, the title in the middle */
       .bk-head {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 44px;
-        margin: 8px 0 28px;
-      }
-      .bk-back {
-        position: absolute;
-        left: 0;
-        top: 50%;
-        transform: translateY(-50%);
-        display: inline-grid;
-        place-items: center;
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-        color: #fff;
-        transition: background-color 0.2s;
-      }
-      .bk-back:hover {
-        background: #1f1f1f;
-      }
-      .bk-title {
-        margin: 0;
-        padding: 0 52px;
-        text-align: center;
-        font-size: 26px;
-        font-weight: 500;
-        color: #d6b335;
-      }
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;  /* left | title | right */
+  align-items: center;                  /* same horizontal line */
+  min-height: 44px;
+  margin: 8px 0 28px;
+}
+.bk-head .bk-back {
+  position: static;
+  transform: none;
+  justify-self: start;
+  margin-left: -9px;                    /* arrow flush with the card edge */
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #fff;
+  transition: background-color 0.2s;
+}
+.bk-head .bk-back:hover {
+  background: #1f1f1f;
+}
+.bk-head .bk-title {
+  grid-column: 2;                       /* always the middle column */
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1;
+  color: #d6b335;
+}
       .bk-layout {
         display: grid;
         grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);

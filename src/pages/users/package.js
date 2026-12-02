@@ -22,6 +22,12 @@ function toItems(value) {
   return [];
 }
 
+// Split "2 Main Dish" into { qty: "2", text: "Main Dish" }
+function splitItem(item) {
+  const m = item.match(/^(\d+)\s+(.*)$/);
+  return m ? { qty: m[1], text: m[2] } : { qty: null, text: item };
+}
+
 export async function getServerSideProps({ req, res }) {
   res.setHeader("Cache-Control", "private, no-store");
 
@@ -91,7 +97,7 @@ export default function ChoosePackage({ packages, loadError }) {
     }
   }
 
-    function next() {
+  function next() {
     if (selectedId === null) return;
     router.push(`/users/menu?package=${selectedId}`);
   }
@@ -162,9 +168,17 @@ export default function ChoosePackage({ packages, loadError }) {
                     <p className="pk-none">No items listed yet.</p>
                   ) : (
                     <ul>
-                      {p.items.map((item, i) => (
-                        <li key={`${item}-${i}`}>{item}</li>
-                      ))}
+                      {p.items.map((item, i) => {
+                        const { qty, text } = splitItem(item);
+                        return (
+                          <li key={`${item}-${i}`}>
+                            <span className={`pk-qty${qty ? "" : " pk-dot"}`}>
+                              {qty ?? "•"}
+                            </span>
+                            <span className="pk-item">{text}</span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
                 </div>
@@ -295,19 +309,37 @@ export default function ChoosePackage({ packages, loadError }) {
           background: #1d1c17;
         }
         .pk-menu h4 {
-          margin: 0 0 8px;
+          margin: 0 0 10px;
           font-size: 12px;
           font-weight: 400;
           color: #fff;
         }
         .pk-menu ul {
           display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 6px 14px;
+          gap: 8px;
           margin: 0;
-          padding-left: 16px;
+          padding: 0;
+          list-style: none;
           font-size: 11px;
           color: #ddd;
+        }
+        .pk-menu li {
+          display: grid;
+          grid-template-columns: 18px 1fr; /* number column + text column */
+          align-items: start;
+          gap: 6px;
+        }
+        .pk-qty {
+          color: #d6b335;
+          font-weight: 600;
+          text-align: center;
+        }
+        .pk-dot {
+          color: #777;
+          font-weight: 400;
+        }
+        .pk-item {
+          line-height: 1.35;
         }
         .pk-none {
           margin: 0;
