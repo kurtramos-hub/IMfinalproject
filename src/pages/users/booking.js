@@ -492,7 +492,7 @@ export default function BookingDetails({
                   </p>
 
                   <div className="bk-field">
-                    <label htmlFor="bk-ref">GCash reference number (optional)</label>
+                    <label htmlFor="bk-ref">GCash number (optional)</label>
                     <input
                       id="bk-ref"
                       placeholder="Add it once you've paid"

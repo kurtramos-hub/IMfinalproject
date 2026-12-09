@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useState } from "react";
-import AuthLayout, { Field, GoogleButton } from "../../components/AuthLayout";
+import AuthLayout, { Field } from "../../components/AuthLayout";
 import styles from "../../styles/auth.module.css";
 import { getCustomerUser } from "../../lib/customerAuth";
 
@@ -63,9 +63,6 @@ export default function Signup() {
           {loading ? "Creating account..." : "Sign Up"}
         </button>
       </form>
-
-      <div className={styles.divider}><span>Or</span></div>
-      <GoogleButton>Sign up with Google</GoogleButton>
 
       <p className={styles.switch}>
         Already have an account? <Link href="/Authentication/login">Log in</Link>

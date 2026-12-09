@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import s from "../styles/StaffLayout.module.css";
 import { BOOKING_TYPES, STATUSES, money, requestApi } from "../lib/bookingsClient";
-import { GAP_HOURS, TIME_SLOTS, formatTime, tooClose } from "../lib/bookingRules";
+import { GAP_HOURS, TIME_SLOTS, formatTime } from "../lib/bookingRules";
+import { PAYMENT_VALUES, paymentLabel, validPaymentReference } from "../lib/paymentMethods";
 
 const emptyForm = {
   customer_id: "",
@@ -12,6 +13,9 @@ const emptyForm = {
   guests: "",
   amount: "",
   status: "pending",
+  venue: "",
+  payment_method: "",
+  payment_reference: "",
   notes: "",
 };
 
@@ -23,6 +27,13 @@ const hhmm = (value) => (value ? String(value).slice(0, 5) : "");
 // Read the date and time of a booking whichever way the API names them
 const dateOf = (b) => String(b.date ?? b.event_date ?? "").slice(0, 10);
 const timeOf = (b) => hhmm(b.time ?? b.event_time);
+
+// Same rule the server uses: two bookings must start at least GAP_HOURS apart
+const minutes = (t) => {
+  const [h, m] = String(t).split(":");
+  return Number(h) * 60 + Number(m || 0);
+};
+const tooClose = (a, b) => Math.abs(minutes(a) - minutes(b)) < GAP_HOURS * 60;
 
 // Use with a key so it resets when switching booking:
 // <BookingForm key={editing?.id ?? "new"} booking={editing} ... />
@@ -47,6 +58,9 @@ export default function BookingForm({
           guests: String(booking.guests),
           amount: String(booking.amount ?? ""),
           status: booking.status,
+          venue: booking.venue || "",
+          payment_method: booking.payment_method || "",
+          payment_reference: booking.payment_reference || "",
           notes: booking.notes || "",
         }
       : emptyForm
@@ -246,6 +260,12 @@ export default function BookingForm({
       return;
     }
 
+    const reference = form.payment_reference.trim();
+    if (form.payment_method === "gcash" && reference && !validPaymentReference(reference)) {
+      setError("That GCash reference number doesn't look right.");
+      return;
+    }
+
     let customerId = Number(form.customer_id);
 
     if (addingCustomer) {
@@ -276,6 +296,9 @@ export default function BookingForm({
         guests,
         amount,
         status: form.status,
+        venue: form.venue.trim(),
+        payment_method: form.payment_method,
+        payment_reference: form.payment_method === "gcash" ? reference : "",
         notes: form.notes.trim(),
       },
       booking?.id
@@ -361,7 +384,9 @@ export default function BookingForm({
             <span className={s.amountHint}>
               {checking
                 ? "Checking available times..."
-                : `${GAP_HOURS} hours are needed between bookings on the same day.`}
+                : blocked.length > 0
+                  ? `Already booked: ${[...blocked].sort().map(formatTime).join(", ")}. Bookings need ${GAP_HOURS} hours between them.`
+                  : "No other bookings on this date."}
             </span>
           )}
         </div>
@@ -541,6 +566,61 @@ export default function BookingForm({
             ))}
           </select>
         </div>
+
+        <div className={s.formField}>
+          <label className={s.formLabel} htmlFor={`${idPrefix}-method`}>
+            Payment method
+          </label>
+
+          <select
+            id={`${idPrefix}-method`}
+            className={s.input}
+            value={form.payment_method}
+            onChange={setField("payment_method")}
+          >
+            <option value="">Select a method (optional)</option>
+
+            {PAYMENT_VALUES.map((method) => (
+              <option key={method} value={method}>
+                {paymentLabel(method)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className={s.formGrid3}>
+        <div className={s.formField} style={{ gridColumn: "span 2" }}>
+          <label className={s.formLabel} htmlFor={`${idPrefix}-venue`}>
+            Venue / address
+          </label>
+
+          <input
+            id={`${idPrefix}-venue`}
+            className={s.input}
+            placeholder="Where will the event be?"
+            value={form.venue}
+            onChange={setField("venue")}
+            maxLength={250}
+          />
+        </div>
+
+        {form.payment_method === "gcash" && (
+          <div className={s.formField}>
+            <label className={s.formLabel} htmlFor={`${idPrefix}-reference`}>
+              GCash reference no. (optional)
+            </label>
+
+            <input
+              id={`${idPrefix}-reference`}
+              className={s.input}
+              placeholder="e.g. 1234 567 890123"
+              value={form.payment_reference}
+              onChange={setField("payment_reference")}
+              maxLength={40}
+            />
+          </div>
+        )}
       </div>
 
       <label className={s.formLabel} htmlFor={`${idPrefix}-notes`}>

@@ -11,7 +11,7 @@ const SELECT = `
     b.customer_id,
     c.name  AS customer_name,
     c.email AS customer_email,
-    c.phone AS customer_phone,
+    COALESCE(NULLIF(c.phone, ''), u.phone) AS customer_phone,
     to_char(b.event_date, 'YYYY-MM-DD') AS date,
     to_char(b.event_time, 'HH24:MI') AS time,
     b.event_type AS type,
@@ -34,6 +34,7 @@ const SELECT = `
     ) AS items
   FROM bookings b
   JOIN customers c ON c.id = b.customer_id
+  LEFT JOIN users u ON lower(u.email) = lower(c.email)
 `;
 
 class SlotError extends Error {}
@@ -53,6 +54,12 @@ function validate(body, requirePackage = false) {
       ? null
       : Number(body.package_id);
   const packageName = String(body.package_name || "").trim().slice(0, 150);
+
+  // optional: when the venue is not sent (for example a status-only change) the saved one stays
+  const venue =
+    body.venue === undefined || body.venue === null
+      ? null
+      : String(body.venue).trim().slice(0, 250);
 
   // optional: only sent when staff marks the downpayment as received (or not)
   const downpaymentStatus =
@@ -109,6 +116,7 @@ function validate(body, requirePackage = false) {
       amount,
       status,
       notes,
+      venue,
       packageId,
       packageName: packageId === null ? "" : packageName,
       downpaymentStatus,
@@ -191,8 +199,8 @@ export default async function handler(req, res) {
           `INSERT INTO bookings
              (customer_id, event_date, event_time, event_type, guests, status, amount, notes,
               package_id, package_name, payment_method, payment_reference,
-              downpayment_amount, downpayment_status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+              downpayment_amount, downpayment_status, venue)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
            RETURNING id`,
           [
             value.customerId,
@@ -209,6 +217,7 @@ export default async function handler(req, res) {
             value.paymentReference,
             downpaymentOf(value.amount),
             value.downpaymentStatus || "unpaid",
+            value.venue || null,
           ]
         );
         return created.rows[0].id;
@@ -289,6 +298,7 @@ export default async function handler(req, res) {
                   notes        = $8,
                   package_id   = $9,
                   package_name = $10,
+                  venue        = COALESCE($16::text, venue),
                   payment_method = COALESCE($11::text, payment_method),
                   payment_reference = CASE
                     WHEN $11::text IS NULL THEN payment_reference
@@ -317,6 +327,7 @@ export default async function handler(req, res) {
             downpaymentOf(value.amount),
             value.downpaymentStatus,
             id,
+            value.venue,
           ]
         );
         return true;
