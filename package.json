@@ -9,14 +9,15 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.0",
+    "@neondatabase/serverless": "^1.2.2",
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.14",
     "jsonwebtoken": "^9.0.3",
     "next": "^16.4.6",
     "pg": "^8.23.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
