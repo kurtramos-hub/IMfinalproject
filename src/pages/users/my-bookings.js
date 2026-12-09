@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Head from "next/head";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { getCustomerUser } from "../../lib/customerAuth";
 import { requestApi } from "../../lib/bookingsClient";
 import {
   DOWNPAYMENT_PERCENT,
   PAYMENT_NOTE,
   MAX_GUESTS,
+  canCustomerCancel,
   MIN_GUESTS,
   formatDateLong,
   formatTime,
@@ -40,6 +42,8 @@ export default function MyBookings() {
   const [guestValue, setGuestValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [openId, setOpenId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
+  const router = useRouter();
 
   const load = useCallback(async () => {
     try {
@@ -62,11 +66,49 @@ export default function MyBookings() {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  // Coming from Order History in the profile: show that booking and its dishes
+  const focusId = Number(router.query.booking);
+
+  useEffect(() => {
+    if (loading || !Number.isInteger(focusId) || focusId < 1) return;
+
+    setOpenId(focusId);
+    document
+      .getElementById(`booking-${focusId}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [loading, focusId]);
+
   function startEdit(booking) {
     setEditingId(booking.id);
     setGuestValue(String(booking.guests));
     setError("");
     setNotice("");
+  }
+
+  async function cancelBooking(booking) {
+    const ok = window.confirm(
+      `Cancel booking #${booking.id} (${booking.package_name || booking.type}) on ${formatDateLong(
+        booking.date
+      )}?\n\nThis cannot be undone.`
+    );
+    if (!ok) return;
+
+    setCancellingId(booking.id);
+    setError("");
+    setNotice("");
+
+    try {
+      await requestApi("/api/users/bookings", "PUT", { id: booking.id, action: "cancel" });
+      setNotice(`Booking #${booking.id} was cancelled.`);
+      setEditingId(null);
+      await load();
+    } catch (err) {
+      setError(err.message || "We couldn't cancel your booking.");
+      // the booking may have been confirmed in the meantime
+      await load();
+    } finally {
+      setCancellingId(null);
+    }
   }
 
   async function saveGuests(booking) {
@@ -139,9 +181,14 @@ export default function MyBookings() {
               const hasDownpayment =
                 b.downpayment_amount !== null && b.downpayment_amount !== undefined;
               const canEdit = b.status === "pending" && !paid;
+              const canCancel = canCustomerCancel(b);
 
               return (
-                <li key={b.id} className="mb-card">
+                <li
+                  key={b.id}
+                  id={`booking-${b.id}`}
+                  className={`mb-card${focusId === b.id ? " focus" : ""}`}
+                >
                   <div className="mb-top">
                     <div>
                       <p className="mb-pkg">{b.package_name || b.type}</p>
@@ -258,16 +305,27 @@ export default function MyBookings() {
                       </button>
                     )}
 
+                    {canCancel && !editing && (
+                      <button
+                        type="button"
+                        className="mb-btn small danger"
+                        onClick={() => cancelBooking(b)}
+                        disabled={cancellingId === b.id}
+                      >
+                        {cancellingId === b.id ? "Cancelling..." : "Cancel booking"}
+                      </button>
+                    )}
+
                     {b.status === "pending" && paid && (
                       <p className="mb-lock">
-                        We received your downpayment, so the guests can&apos;t be changed here.
-                        Please contact us if you need to make a change.
+                        We received your downpayment, so this booking can&apos;t be changed or cancelled
+                        here. Please contact us if you need to make a change.
                       </p>
                     )}
 
                     {b.status === "confirmed" && (
                       <p className="mb-lock">
-                        Your booking is confirmed, so the guests can&apos;t be changed here. Please
+                        Your booking is confirmed, so it can&apos;t be changed or cancelled here. Please
                         contact us if you need to make a change.
                       </p>
                     )}
@@ -507,7 +565,20 @@ export default function MyBookings() {
           text-align: right;
         }
         .mb-actions {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
           margin-top: 16px;
+        }
+        .mb-card.focus {
+          border-color: #d6b335;
+          box-shadow: 0 0 0 1px #d6b335;
+        }
+        .mb-btn.danger {
+          background: #351919;
+          border-color: #693232;
+          color: #ffaaaa;
         }
         .mb-actions:empty {
           display: none;

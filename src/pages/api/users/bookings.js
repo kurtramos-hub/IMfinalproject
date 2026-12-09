@@ -1,16 +1,20 @@
 import { pool } from "../../../lib/bookingsDb";
 import { getCustomerUser } from "../../../lib/customerAuth";
 import { toList, validateSelection } from "../../../lib/packageRules";
+import { notifyUser } from "../../../lib/notify";
 import {
   AHEAD_MESSAGE,
+  CUSTOMER_CANCEL_STATUSES,
   GAP_HOURS,
   MAX_GUESTS,
   MIN_GUESTS,
+  DOWNPAYMENT_PERCENT,
   TIME_SLOTS,
   downpaymentOf,
   earliestBookingDate,
+  formatDateLong,
+  peso,
 } from "../../../lib/bookingRules";
-import { PAYMENT_VALUES, validPaymentReference } from "../../../lib/paymentMethods";
 
 const MENU_SQL = `
   SELECT mi.id, mi.name, mc.name AS category_name
@@ -30,8 +34,6 @@ const SELECT_MINE = `
     b.amount::float AS amount,
     b.downpayment_amount::float AS downpayment_amount,
     COALESCE(b.downpayment_status, 'unpaid') AS downpayment_status,
-    b.payment_method,
-    COALESCE(b.payment_reference, '') AS payment_reference,
     COALESCE(b.package_name, '') AS package_name,
     COALESCE(b.venue, '')        AS venue,
     COALESCE(b.notes, '')        AS notes,
@@ -107,7 +109,6 @@ export default async function handler(req, res) {
       const venue = String(body.venue || "").trim();
       const notes = String(body.notes || "").trim().slice(0, 1000);
       const ids = Array.isArray(body.items) ? body.items.map(Number) : [];
-      const paymentMethod = String(body.payment_method || "");
 
       if (!Number.isInteger(packageId) || packageId < 1) {
         return res.status(400).json({ message: "Please choose a package." });
@@ -127,21 +128,6 @@ export default async function handler(req, res) {
       if (!venue || venue.length > 250) {
         return res.status(400).json({ message: "Please enter the venue or address." });
       }
-
-      // Only the methods we offer are accepted
-      if (!PAYMENT_VALUES.includes(paymentMethod)) {
-        return res.status(400).json({ message: "Please choose a payment method." });
-      }
-
-      // A reference number only makes sense for GCash
-      const referenceRaw =
-        paymentMethod === "gcash" ? String(body.payment_reference || "").trim() : "";
-      if (referenceRaw && !validPaymentReference(referenceRaw)) {
-        return res
-          .status(400)
-          .json({ message: "That GCash reference number doesn't look right." });
-      }
-      const paymentReference = referenceRaw || null;
 
       // The price always comes from the database, never from the browser
       const pkgResult = await pool.query(
@@ -190,8 +176,8 @@ export default async function handler(req, res) {
           `INSERT INTO bookings
              (customer_id, event_date, event_time, event_type, guests, status,
               amount, notes, package_id, package_name, venue, price_per_head,
-              downpayment_amount, downpayment_status, payment_method, payment_reference)
-           VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, 'unpaid', $13, $14)
+              downpayment_amount, downpayment_status)
+           VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12, 'unpaid')
            RETURNING id`,
           [
             customerId,
@@ -206,8 +192,6 @@ export default async function handler(req, res) {
             venue,
             perHead,
             downpaymentOf(amount),
-            paymentMethod,
-            paymentReference,
           ]
         );
         const bookingId = created.rows[0].id;
@@ -223,6 +207,13 @@ export default async function handler(req, res) {
         await client.query("COMMIT");
 
         const { rows } = await pool.query(`${SELECT_MINE} WHERE b.id = $1`, [bookingId]);
+
+        await notifyUser(user.id, {
+          bookingId,
+          title: "Booking received",
+          body: `We received your booking #${bookingId}. Please settle your ${DOWNPAYMENT_PERCENT}% downpayment of ${peso(downpaymentOf(amount))} so we can confirm it.`,
+        });
+
         return res.status(201).json(rows[0]);
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});
@@ -239,6 +230,52 @@ export default async function handler(req, res) {
 
       if (!Number.isInteger(id) || id < 1) {
         return res.status(400).json({ message: "Booking id is required." });
+      }
+
+      // ----- Cancel a booking -----
+      if (body.action === "cancel") {
+        const found = await pool.query(
+          `SELECT b.id, b.status, b.downpayment_status, to_char(b.event_date, 'YYYY-MM-DD') AS date
+             FROM bookings b
+             JOIN customers c ON c.id = b.customer_id
+            WHERE b.id = $1 AND lower(c.email) = lower($2)`,
+          [id, String(user.email || "")]
+        );
+        const booking = found.rows[0];
+
+        if (!booking) return res.status(404).json({ message: "Booking not found." });
+
+        if (booking.status === "cancelled") {
+          return res.status(400).json({ message: "This booking is already cancelled." });
+        }
+
+        if (
+          !CUSTOMER_CANCEL_STATUSES.includes(booking.status) ||
+          booking.downpayment_status === "paid"
+        ) {
+          return res.status(403).json({
+            message:
+              "This booking can't be cancelled online anymore because it is already confirmed or the downpayment was received. Please contact us.",
+          });
+        }
+
+        // "AND status = $2": two quick clicks, or a staff change at the same moment, can't clash
+        const cancelled = await pool.query(
+          "UPDATE bookings SET status = 'cancelled' WHERE id = $1 AND status = $2",
+          [id, booking.status]
+        );
+        if (cancelled.rowCount === 0) {
+          return res.status(409).json({ message: "This booking was just updated. Please refresh the page." });
+        }
+
+        await notifyUser(user.id, {
+          bookingId: id,
+          title: "Booking cancelled",
+          body: `You cancelled booking #${id} on ${formatDateLong(booking.date)}.`,
+        });
+
+        const { rows } = await pool.query(`${SELECT_MINE} WHERE b.id = $1`, [id]);
+        return res.status(200).json(rows[0]);
       }
 
       const basics = checkBasics(body);

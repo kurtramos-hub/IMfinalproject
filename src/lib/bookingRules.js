@@ -17,6 +17,20 @@ export const downpaymentOf = (total) =>
 export const PAYMENT_NOTE =
   "Please settle your downpayment with our team: 0910 556 0400 | 0915 532 9298. Your booking is confirmed once we receive it.";
 
+// A customer can cancel their own booking online while it is in one of these statuses
+// (and the downpayment has not been received). Add "confirmed" here to allow more.
+export const CUSTOMER_CANCEL_STATUSES = ["pending"];
+
+export const canCustomerCancel = (booking) =>
+  CUSTOMER_CANCEL_STATUSES.includes(booking.status) &&
+  booking.downpayment_status !== "paid";
+
+// Mobile numbers: 11 digits starting with 09, for example 09171234567
+export const PHONE_LENGTH = 11;
+export const PHONE_HINT = "11 digits, starting with 09 (example: 09171234567)";
+export const cleanPhone = (value) => String(value || "").replace(/\D/g, "").slice(0, PHONE_LENGTH);
+export const isValidPhone = (value) => /^09\d{9}$/.test(String(value || ""));
+
 // Number of guests allowed in one booking
 export const MIN_GUESTS = 1;
 export const MAX_GUESTS = 1000;

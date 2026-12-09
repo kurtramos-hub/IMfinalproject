@@ -1537,3 +1537,45 @@ button {
     display: none;
   }
 }
+
+/* ===== PACKAGE PRICE: centered under the package name ===== */
+
+.package-card .package-header {
+  display: block;
+  text-align: center;
+}
+
+.package-card .package-header h3 {
+  grid-column: auto;
+}
+
+.package-card .package-header p {
+  grid-column: auto;
+  grid-row: auto;
+  justify-self: center;
+  width: 100%;
+  margin: 6px 0 0;
+  text-align: center;
+}
+
+/* ===== AUTOFILL: when a browser fills in or suggests an account, keep the dark look ===== */
+
+/* By default Chrome paints the field light blue and the text turns dark or white, so labels and
+   text become hard to read. This keeps the field's own background and shows the text in white. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #fff;
+  caret-color: #fff;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+
+input:autofill,
+textarea:autofill,
+select:autofill {
+  color: #fff;
+  caret-color: #fff;
+}
