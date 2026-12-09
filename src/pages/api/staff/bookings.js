@@ -23,6 +23,7 @@ const SELECT = `
     COALESCE(b.package_name, '') AS package_name,
     COALESCE(b.venue, '') AS venue,
     b.downpayment_amount::float AS downpayment_amount,
+    fn_booking_balance(b.id)::float AS balance,
     COALESCE(b.downpayment_status, 'unpaid') AS downpayment_status,
     b.payment_method,
     COALESCE(b.payment_reference, '') AS payment_reference,

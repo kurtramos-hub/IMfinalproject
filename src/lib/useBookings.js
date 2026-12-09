@@ -5,6 +5,7 @@ export default function useBookings() {
   const [bookings, setBookings] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [packages, setPackages] = useState([]);
+  const [statusCounts, setStatusCounts] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -14,17 +15,19 @@ export default function useBookings() {
     if (!silent) setLoading(true);
 
     try {
-      const [bookingData, customerData, packageData] = await Promise.all([
-        requestApi("/api/staff/bookings"),
-        requestApi("/api/staff/customers"),
-        // Packages are optional here: if this fails, bookings still work
-        requestApi("/api/staff/packages").catch(() => []),
-      ]);
+      const [bookingData, customerData, packageData, statsData] =
+  await Promise.all([
+    requestApi("/api/staff/bookings"),
+    requestApi("/api/staff/customers"),
+    requestApi("/api/staff/packages").catch(() => []),
+    requestApi("/api/staff/dashboard-stats").catch(() => null),
+  ]);
 
-      setBookings(bookingData);
-      setCustomers(customerData);
-      setPackages(Array.isArray(packageData) ? packageData : []);
-      setError("");
+    setBookings(bookingData);
+    setCustomers(customerData);
+    setPackages(Array.isArray(packageData) ? packageData : []);
+    setStatusCounts(statsData);
+    setError("");
     } catch (err) {
       setError(err.message || "Unable to load bookings.");
     } finally {
@@ -180,6 +183,7 @@ export default function useBookings() {
     bookings,
     customers,
     packages,
+    statusCounts,
     loading,
     saving,
     error,

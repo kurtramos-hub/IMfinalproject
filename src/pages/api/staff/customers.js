@@ -7,7 +7,7 @@ const SELECT = `
     COALESCE(c.email, '')   AS email,
     COALESCE(c.phone, '')   AS phone,
     COALESCE(c.address, '') AS address,
-    COUNT(b.id)::int        AS total_bookings,
+    fn_customer_booking_count(c.id)::int AS total_bookings,
     to_char(MAX(b.event_date), 'YYYY-MM-DD') AS last_booking
   FROM customers c
   LEFT JOIN bookings b ON b.customer_id = c.id

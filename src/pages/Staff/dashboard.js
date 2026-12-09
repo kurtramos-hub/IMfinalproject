@@ -12,6 +12,7 @@ export default function Dashboard() {
     bookings,
     customers,
     packages,
+    statusCounts,
     loading,
     saving,
     error,
@@ -78,7 +79,8 @@ export default function Dashboard() {
     }
   }
 
-  const count = (status) => bookings.filter((b) => b.status === status).length;
+  const count = (status) =>
+    statusCounts ? Number(statusCounts[status] || 0) : 0;
   const active = bookings.filter((b) => b.status !== "cancelled");
   const revenue = bookings
     .filter((b) => b.status === "confirmed" || b.status === "completed")
