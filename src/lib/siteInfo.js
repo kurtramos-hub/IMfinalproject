@@ -94,4 +94,3 @@ export const PRIVACY = [
     text: "You can update your name and phone number, and add or delete your saved addresses and payment details, any time in your profile. To close your account or have your information removed, please contact us.",
   },
 ];
- 

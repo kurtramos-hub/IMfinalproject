@@ -34,7 +34,16 @@ function useApiList(url, fallbackMessage) {
 
   const load = useCallback(async () => {
     try {
-      setData(await requestApi(url));
+      const result = await requestApi(url);
+      const isInbox = url.includes("notifications");
+      const looksRight = isInbox ? Array.isArray(result?.items) : Array.isArray(result);
+
+      if (!looksRight) {
+        console.error("Unexpected answer from", url, result);
+        throw new Error("The server sent back something unexpected. Please refresh the page.");
+      }
+
+      setData(result);
       setError("");
     } catch (err) {
       setError(err.message || fallbackMessage);
